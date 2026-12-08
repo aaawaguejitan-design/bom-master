@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+inspect_report.json
+*.xlsx
+out/
+.env
+.env.local
