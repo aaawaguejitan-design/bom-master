@@ -191,6 +191,12 @@ def read_components(path):
     return comps
 
 
+def natural_key(designator):
+    """位号按“字母前缀 + 数字”自然排序：R2 排在 R10 前面。"""
+    m = re.match(r"^([A-Za-z_]+)(\d+)$", designator)
+    return (m.group(1).upper(), int(m.group(2))) if m else (designator.upper(), 0)
+
+
 def merge(comps):
     """同值同器件归并：R1,R2,R3 -> 一行 ×3。"""
     groups = OrderedDict()
@@ -204,52 +210,13 @@ def merge(comps):
             "value": value or "(空)",
             "footprint": fp or "(空)",
             "manufacturer_part": mp,
-            "designators": ",".join(sorted(desigs)),
+            "designators": ",".join(sorted(desigs, key=natural_key)),
         })
     return rows
 
 
-def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("-")]
-    if not args:
-        print(__doc__)
-        return 1
-    path = args[0]
-    out_csv = None
-    if "-o" in sys.argv:
-        out_csv = sys.argv[sys.argv.index("-o") + 1]
-
-    if not os.path.exists(path):
-        print(f"[×] 路径不存在：{path}")
-        return 1
-
-    comps = read_components(path)
-    print(f"读出元件：{len(comps)} 个")
-    if not comps:
-        print("没有找到带位号的元件。确认一下这个工程里是否画了原理图。")
-        return 1
-
-    rows = merge(comps)
-    print(f"归并后：{len(rows)} 行\n")
-    headers = ["数量", "值", "封装", "厂商料号", "位号"]
-    cells = [[str(r["quantity"]), r["value"], r["footprint"], r["manufacturer_part"], r["designators"]]
-             for r in rows]
-    widths = [max(dw(h), max((dw(c[i]) for c in cells), default=0)) for i, h in enumerate(headers)]
-    total = sum(widths) + len(widths) - 1
-
-    if total <= 34:
-        print("".join(pad(h, w) + " " for h, w in zip(headers[:-1], widths[:-1])) + headers[-1])
-        print("-" * total)
-        for c in cells:
-            print("".join(pad(c[i], widths[i]) + " " for i in range(len(c) - 1)) + c[-1])
-    else:
-        # 窄屏：一行一格，手机上好读
-        for i, c in enumerate(cells, 1):
-            print(f"[{i}] {c[0]} 个 · {c[1]}")
-            print(f"    封装：{c[2]}   料号：{c[3] or '-'}")
-            print(f"    位号：{c[4]}")
-
-    # ===== 体检 =====
+def check(comps):
+    """体检：返回 [(问题类型, 说明), ...]。"""
     problems = []
 
     # 1) 位号重复
@@ -299,6 +266,50 @@ def main():
         if len(fps) > 1:
             problems.append(("封装冲突", f"料号 {mp} 同时挂了 {len(fps)} 种封装：{', '.join(sorted(fps))}"))
 
+    return problems
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if not args:
+        print(__doc__)
+        return 1
+    path = args[0]
+    out_csv = None
+    if "-o" in sys.argv:
+        out_csv = sys.argv[sys.argv.index("-o") + 1]
+
+    if not os.path.exists(path):
+        print(f"[×] 路径不存在：{path}")
+        return 1
+
+    comps = read_components(path)
+    print(f"读出元件：{len(comps)} 个")
+    if not comps:
+        print("没有找到带位号的元件。确认一下这个工程里是否画了原理图。")
+        return 1
+
+    rows = merge(comps)
+    print(f"归并后：{len(rows)} 行\n")
+    headers = ["数量", "值", "封装", "厂商料号", "位号"]
+    cells = [[str(r["quantity"]), r["value"], r["footprint"], r["manufacturer_part"], r["designators"]]
+             for r in rows]
+    widths = [max(dw(h), max((dw(c[i]) for c in cells), default=0)) for i, h in enumerate(headers)]
+    total = sum(widths) + len(widths) - 1
+
+    if total <= 34:
+        print("".join(pad(h, w) + " " for h, w in zip(headers[:-1], widths[:-1])) + headers[-1])
+        print("-" * total)
+        for c in cells:
+            print("".join(pad(c[i], widths[i]) + " " for i in range(len(c) - 1)) + c[-1])
+    else:
+        # 窄屏：一行一格，手机上好读
+        for i, c in enumerate(cells, 1):
+            print(f"[{i}] {c[0]} 个 · {c[1]}")
+            print(f"    封装：{c[2]}   料号：{c[3] or '-'}")
+            print(f"    位号：{c[4]}")
+
+    problems = check(comps)
     print(f"\n体检结果：{len(problems)} 个问题")
     if not problems:
         print("  ✓ 没发现问题（位号、参数、封装、料号都对得上）")
