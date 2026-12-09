@@ -19,7 +19,17 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from collections import OrderedDict, defaultdict
+
+def dw(text):
+    """终端显示宽度：全角算两格。"""
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in str(text))
+
+
+def pad(text, width):
+    return str(text) + " " * max(0, width - dw(text))
+
 
 WANTED_ATTRS = ("Designator", "Value", "Footprint", "Name",
                 "Manufacturer Part", "Manufacturer", "Supplier Part", "Supplier")
@@ -221,10 +231,23 @@ def main():
 
     rows = merge(comps)
     print(f"归并后：{len(rows)} 行\n")
-    print(f"{'数量':<5}{'值':<12}{'封装':<12}{'厂商料号':<18}位号")
-    print("-" * 78)
-    for r in rows:
-        print(f"{r['quantity']:<6}{r['value']:<12}{r['footprint']:<12}{r['manufacturer_part']:<18}{r['designators']}")
+    headers = ["数量", "值", "封装", "厂商料号", "位号"]
+    cells = [[str(r["quantity"]), r["value"], r["footprint"], r["manufacturer_part"], r["designators"]]
+             for r in rows]
+    widths = [max(dw(h), max((dw(c[i]) for c in cells), default=0)) for i, h in enumerate(headers)]
+    total = sum(widths) + len(widths) - 1
+
+    if total <= 34:
+        print("".join(pad(h, w) + " " for h, w in zip(headers[:-1], widths[:-1])) + headers[-1])
+        print("-" * total)
+        for c in cells:
+            print("".join(pad(c[i], widths[i]) + " " for i in range(len(c) - 1)) + c[-1])
+    else:
+        # 窄屏：一行一格，手机上好读
+        for i, c in enumerate(cells, 1):
+            print(f"[{i}] {c[0]} 个 · {c[1]}")
+            print(f"    封装：{c[2]}   料号：{c[3] or '-'}")
+            print(f"    位号：{c[4]}")
 
     # ===== 体检 =====
     problems = []

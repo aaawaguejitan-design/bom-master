@@ -50,6 +50,42 @@ git clone <你的仓库地址>
 cd bom-master
 ```
 
+## 模型接入验证记录
+
+比赛要求：AI Agent 赛道须接入模型，至少实测通过 1 家厂商；每家须注明模型名称及版本，并附测试样例、预期结果与运行命令。
+
+| 厂商 | 模型 | 结果 | 耗时 | 用例 |
+|---|---|---|---|---|
+| 智谱 AI | glm-4-flash | ✅ 通过 2/2 | 2.09s / 15.25s | BOM 解读、位号纠错 |
+| 深度求索 DeepSeek | deepseek-chat | ✅ 通过 2/2 | — | BOM 解读、位号纠错 |
+
+**复现命令（DeepSeek）**：
+
+```bash
+export API_BASE=https://api.deepseek.com/v1
+export API_KEY=<你的密钥>
+export MODEL=deepseek-chat
+python tools/check_model.py
+```
+
+**复现命令（智谱）**：
+
+```bash
+export API_BASE=https://open.bigmodel.cn/api/paas/v4
+export API_KEY=<你的密钥>
+export MODEL=glm-4-flash
+python tools/check_model.py
+```
+
+**测试样例与预期**：
+
+1. **BOM 解读** —— 输入"5 个 10Ω 电阻 + 1 个缺货电容"的料单，预期指出缺货风险。
+   实测回答：「该料单存在缺货风险和成本增加问题，特别是电容 C0402 的缺货可能导致生产延误和额外采购成本。」✅
+2. **位号纠错** —— 输入位号 R1,R2,R4，预期指出 R3 缺失（跳号）。
+   实测回答：分四类列了可能问题，其中第 3 条指出"缺少 R3 这个电阻元件"。✅（回答偏发散，说明提示词还可以更收敛）
+
+> 说明：表中只记录**实际跑通**的厂商。未实测的一律不写。
+
 ## 实测效果
 
 用一份真实工程（5 个 10Ω 电阻，R1206 封装）跑出来的结果：
