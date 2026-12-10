@@ -109,6 +109,7 @@ def read_device_meta(doc_items):
                     fp = None
             return {
                 "symbol": attrs.get("Symbol", "") or "",
+                "value": attrs.get("Value", "") or "",
                 "footprint": fp or "",
                 "manufacturer_part": attrs.get("Manufacturer Part", "") or "",
                 "manufacturer": attrs.get("Manufacturer", "") or "",
@@ -182,7 +183,7 @@ def read_components(path):
                 dm = device_meta.get(dev_uuid, {})
                 comps.append({
                     "designator": desig,
-                    "value": (a.get("Value") or "").strip(),
+                    "value": (a.get("Value") or "").strip() or (dm.get("value") or "").strip(),
                     "footprint": dm.get("footprint", "") or (a.get("Footprint") or "").strip(),
                     "manufacturer_part": dm.get("manufacturer_part", ""),
                     "manufacturer": dm.get("manufacturer", ""),
@@ -227,10 +228,10 @@ def check(comps):
         if len(lst) > 1:
             problems.append(("位号重复", f"{d} 出现了 {len(lst)} 次，会导致贴片错位"))
 
-    # 2) 参数缺失
+    # 2) 参数缺失：值和料号都没有，才是真的买不到
     for c in comps:
-        if not c["value"]:
-            problems.append(("参数缺失", f"{c['designator']} 没有值，料单里买不到东西"))
+        if not c["value"] and not c.get("manufacturer_part"):
+            problems.append(("参数缺失", f"{c['designator']} 既没有值也没有料号，料单里买不到东西"))
 
     # 3) 封装缺失：全都没绑时只提示一次（多半是自建符号没关联器件库）
     no_fp = [c["designator"] for c in comps if not c["footprint"]]
@@ -315,6 +316,35 @@ def main():
         print("  ✓ 没发现问题（位号、参数、封装、料号都对得上）")
     for kind, detail in problems:
         print(f"  · [{kind}] {detail}")
+
+    # ===== AI 简报 =====
+    if "--explain" in sys.argv:
+        print()
+        print("-" * 46)
+        print("AI 简报")
+        print("-" * 46)
+        summary = "，".join(f"{r['value']}×{r['quantity']}({r['footprint']})" for r in rows)
+        detail = "；".join(f"[{k}] {d}" for k, d in problems) or "无"
+        prompt = (
+            "这是一块 PCB 的料单摘要和自动体检结果，请写给准备下单的人看的一段白话简报。\n\n"
+            "要求：\n"
+            "1. 第一句必须直接回答：能不能直接下单。\n"
+            "2. 如果不能，只讲最要紧的一个问题，并给出下一步具体动作。\n"
+            "3. 不要罗列全部问题，不要用标题，不要用 markdown 语法。\n"
+            "4. 不超过 120 字，语气像同事说话，别客套。\n\n"
+            f"料单：{summary}\n"
+            f"体检：{detail}\n"
+        )
+        try:
+            import llm
+            print(llm.chat(prompt))
+        except Exception as e:
+            name = type(e).__name__
+            if name == "NotConfigured":
+                print("（未配置模型，跳过。先在 .env 里填 API_BASE / API_KEY / MODEL）")
+            else:
+                print(f"（简报生成失败：{name}）")
+        print("-" * 46)
 
     if out_csv:
         import csv

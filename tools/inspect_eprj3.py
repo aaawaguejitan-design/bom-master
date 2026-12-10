@@ -115,13 +115,18 @@ def main():
         print(f"[×] 路径不存在：{target}")
         return 1
 
-    root = os.path.dirname(target) if os.path.isfile(target) and target.endswith(".eprj3") else target
+    if os.path.isfile(target):
+        root = os.path.dirname(target) if target.endswith(".eprj3") else os.path.dirname(target)
+        single = target
+    else:
+        root, single = target, None
     print("=" * 60)
     print(f"工程根目录：{root}")
     print("=" * 60)
 
     files, suffix_stat = [], Counter()
-    for cur, dirs, names in os.walk(root):
+    walk_root = root
+    for cur, dirs, names in os.walk(walk_root):
         dirs[:] = [d for d in dirs if d not in (".git", "__pycache__")]
         for n in names:
             p = os.path.join(cur, n)
