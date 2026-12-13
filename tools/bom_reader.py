@@ -3,7 +3,7 @@
 """BOM Master 核心读取器。
 
 支持两种真实输入：
-  1) .epro2 工程包（内部是 7z -> zip -> .epru 文本流）
+  1) .epro2 工程包（4.1.128 起是普通 zip，内含 .epru 文本流；早期为 7z 套 zip）
   2) .eprj3 文件夹化工程（内含 .esch2 图页文件）
 
 工程文件的真实结构（实测自 嘉立创 EDA 专业版 4.1.126 导出的工程）：
@@ -18,6 +18,8 @@
 import json
 import os
 import re
+import io
+import zipfile
 import sys
 import unicodedata
 from collections import OrderedDict, defaultdict
@@ -122,18 +124,29 @@ def read_device_meta(doc_items):
 
 def read_components(path):
     """返回 [(位号, 值, 封装, 器件id)]。"""
+    # 统一成 (来源名, 原始字节) 列表：目录、.esch2/.epcb2、.epro2 包都走同一条路
+    sources = []
     if os.path.isdir(path):
-        texts = []
         for cur_dir, _, names in os.walk(path):
             for n in sorted(names):
                 if n.lower().endswith((".esch2", ".epru", ".epcb2")):
-                    texts.append(os.path.join(cur_dir, n))
+                    p = os.path.join(cur_dir, n)
+                    sources.append((p, open(p, "rb").read()))
     else:
-        texts = [path]
+        raw = open(path, "rb").read()
+        if raw[:2] == b"PK":          # 4.1.128 起导出的 .epro2 就是一个普通 zip
+            try:
+                with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                    for n in z.namelist():
+                        if n.lower().endswith((".esch2", ".epru", ".epcb2")):
+                            sources.append((f"{path}!{n}", z.read(n)))
+            except zipfile.BadZipFile:
+                pass
+        if not sources:
+            sources.append((path, raw))
 
     comps = []
-    for t in texts:
-        raw = open(t, "rb").read()
+    for t, raw in sources:
         for enc in ("utf-8-sig", "utf-8", "gb18030"):
             try:
                 text = raw.decode(enc)
