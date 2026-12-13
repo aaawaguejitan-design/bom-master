@@ -292,6 +292,7 @@ bom-master/
 ├─ tests/
 │  └─ fixtures/demo.eprj3  # 结构示例（合成数据，非真实电路）
 ├─ docs/devlog.md          # 开发记录
+├─ docs/roadmap.md         # 拓展方向与优先级
 ├─ ACCEPTANCE.md           # 目标验收表
 └─ README.md
 ```
